@@ -1,0 +1,1 @@
+savedcmd_Module.symvers :=  /usr/src/linux-headers-6.18.29+rpt-rpi-v8/scripts/mod/modpost -M -m -b  -a      -o Module.symvers -n -T modules.order -i /usr/src/linux-headers-6.18.29+rpt-rpi-v8/Module.symvers -e -i /home/hdh/Downloads/HDH2.2/rpi4_ksmon/ksmon/../ssd1306/Module.symvers

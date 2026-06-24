@@ -1,0 +1,1 @@
+savedcmd_rpi4_ssd1306.ko := aarch64-linux-gnu-ld -r -EL  -maarch64elf -z noexecstack --no-warn-rwx-segments --build-id=sha1  -T /usr/src/linux-headers-6.18.29+rpt-rpi-v8/arch/arm64/module.lds -o rpi4_ssd1306.ko rpi4_ssd1306.o rpi4_ssd1306.mod.o .module-common.o

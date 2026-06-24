@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * rpi4-ksmon-overlay.dts - Device Tree Overlay cho project rpi4_ksmon
+ *
+ * GIẢI THÍCH DEVICE TREE:
+ * ========================
+ * Device Tree là cách khai báo phần cứng để kernel biết:
+ * - Thiết bị nào đang gắn vào bus nào
+ * - Địa chỉ, IRQ, GPIO của từng thiết bị
+ * - Cách driver match với thiết bị (via "compatible" string)
+ *
+ * "Overlay" = patch thêm vào DTB gốc của hệ thống.
+ * Thay vì sửa DTB gốc (nguy hiểm), ta tạo file .dts riêng
+ * và load nó bằng dtoverlay.
+ *
+ * CÁCH ÁP DỤNG:
+ * ==============
+ * # Build
+ * dtc -@ -I dts -O dtb -o rpi4-ksmon.dtbo rpi4-ksmon-overlay.dts
+ *
+ * # Copy vào /boot/overlays/
+ * sudo cp rpi4-ksmon.dtbo /boot/overlays/
+ *
+ * # Thêm vào /boot/config.txt:
+ * dtoverlay=rpi4-ksmon
+ *
+ * # Hoặc load tạm thời (không cần reboot):
+ * sudo dtoverlay rpi4-ksmon.dtbo
+ *
+ * # Verify:
+ * ls /proc/device-tree/soc/i2c@7e804000/ssd1306@3c
+ *
+ */
+
+/dts-v1/;
+/plugin/;
+
+/* Khai báo GPIO constants */
+
+
+/ {
+    /* Overlay metadata */
+    compatible = "brcm,bcm2711"; /* Chip của RPi4 */
+
+    fragment@0 {
+        /* Target: I2C1 bus trên RPi4 */
+        /* GPIO 2 (SDA) và GPIO 3 (SCL) */
+        target = <&i2c1>;
+
+        __overlay__ {
+            /* Bật I2C1 */
+            status = "okay";
+            /* Tốc độ I2C: 400kHz (fast mode) */
+            clock-frequency = <400000>;
+
+            /*
+             * Khai báo SSD1306 OLED trên I2C1
+             * Địa chỉ 0x3c = địa chỉ I2C của SSD1306 khi SA0=GND
+             * (0x3d nếu SA0=VCC)
+             */
+            ssd1306: oled@3c {
+                /* compatible phải khớp với of_device_id trong driver */
+                compatible = "hdh,ssd1306-custom";
+
+                /* Địa chỉ I2C (7-bit, không có R/W bit) */
+                reg = <0x3c>;
+
+                /*
+                 * Thông số màn hình
+                 * Một số driver cần các property này,
+                 * driver giáo dục của chúng ta hardcode 128x64
+                 */
+                solomon,width  = <128>;
+                solomon,height = <64>;
+                solomon,page-offset = <0>;
+
+                status = "okay";
+            };
+        };
+    };
+
+    fragment@1 {
+        /* Target: root của Device Tree */
+        target-path = "/";
+
+        __overlay__ {
+            /*
+             * Platform device cho ksmon module
+             * Khai báo GPIO LED tại đây để driver có thể dùng
+             * devm_gpiod_get(dev, "warning", ...)
+             */
+            rpi4_ksmon: ksmon-monitor {
+                compatible = "rpi4,ksmon";
+
+                /*
+                 * GPIO cảnh báo LED:
+                 * - &gpio: phandle tới GPIO controller của RPi4
+                 * - 23: BCM GPIO 23 (Pin 16 trên header 40-pin)
+                 * - 0: 1 = LED sáng, 0 = LED tắt
+                 *
+                 * Nếu LED nối ngược (cathode -> GPIO):
+                 *   dùng GPIO_ACTIVE_LOW
+                 */
+                warning-gpios = <&gpio 23 0>;
+
+                status = "okay";
+            };
+        };
+    };
+};
+
+/*
+ * KẾT NỐI PHẦN CỨNG THỰC TẾ:
+ * ============================
+ *
+ * SSD1306 OLED:
+ *   SSD1306 VCC  -> RPi4 Pin 1  (3.3V)
+ *   SSD1306 GND  -> RPi4 Pin 6  (GND)
+ *   SSD1306 SCL  -> RPi4 Pin 5  (GPIO 3, I2C1 SCL)
+ *   SSD1306 SDA  -> RPi4 Pin 3  (GPIO 2, I2C1 SDA)
+ *
+ * LED cảnh báo:
+ *   LED anode    -> RPi4 Pin 16 (GPIO 23) qua điện trở 330 Ohm
+ *   LED cathode  -> RPi4 Pin 14 (GND)
+ *
+ * Để bật I2C trong /boot/config.txt:
+ *   dtparam=i2c_arm=on
+ *   dtparam=i2c_arm_baudrate=400000
+ *
+ * Kiểm tra I2C hoạt động:
+ *   i2cdetect -y 1
+ *   (Phải thấy thiết bị tại địa chỉ 0x3c)
+ */
